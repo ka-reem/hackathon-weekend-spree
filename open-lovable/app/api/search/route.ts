@@ -7,6 +7,12 @@ export async function POST(req: NextRequest) {
     if (!query) {
       return NextResponse.json({ error: 'Query is required' }, { status: 400 });
     }
+    // If search is disabled via env or Firecrawl key is not present, return empty results
+    const disableSearch = process.env.DISABLE_SEARCH === 'true';
+    if (disableSearch || !process.env.FIRECRAWL_API_KEY) {
+      console.log('[api/search] Search disabled (DISABLE_SEARCH=%s, FIRECRAWL_API_KEY=%s)', disableSearch, !!process.env.FIRECRAWL_API_KEY);
+      return NextResponse.json({ results: [] });
+    }
 
     // Use Firecrawl search to get top 10 results with screenshots
     const searchResponse = await fetch('https://api.firecrawl.dev/v1/search', {

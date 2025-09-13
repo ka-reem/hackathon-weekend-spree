@@ -22,14 +22,30 @@ const anthropic = createAnthropic({
 });
 
 const openai = createOpenAI({
-  apiKey: process.env.AI_GATEWAY_API_KEY ?? process.env.OPENAI_API_KEY,
-  baseURL: isUsingAIGateway ? aiGatewayBaseURL : process.env.OPENAI_BASE_URL,
+  apiKey: process.env.AI_GATEWAY_API_KEY ?? process.env.OPENAI_API_KEY ?? process.env.LLAMA_API_KEY,
+  baseURL: isUsingAIGateway ? aiGatewayBaseURL : (process.env.OPENAI_BASE_URL ?? process.env.LLAMA_BASE_URL),
 });
 
 const googleGenerativeAI = createGoogleGenerativeAI({
   apiKey: process.env.AI_GATEWAY_API_KEY ?? process.env.GEMINI_API_KEY,
   baseURL: isUsingAIGateway ? aiGatewayBaseURL : undefined,
 });
+
+// Supported Llama model names (friendly list) - add any others as needed
+const SUPPORTED_LLAMA_MODELS = new Set([
+  'Llama-4-Maverick-17B-128E-Instruct-FP8',
+  'Llama-4-Scout-17B-16E-Instruct-FP8',
+  'Llama-3.3-70B-Instruct',
+  'Llama-3.3-8B-Instruct',
+  'Cerebras-Llama-4-Maverick-17B-128E-Instruct',
+  'Cerebras-Llama-4-Scout-17B-16E-Instruct',
+  'Groq-Llama-4-Maverick-17B-128E-Instruct'
+]);
+
+// Normalize model string for llama variants: strip vendor prefixes like "Cerebras-" or "Groq-"
+function normalizeLlamaModel(model: string) {
+  return model.replace(/^llama\//, '').replace(/^(Cerebras-|Groq-)/i, '');
+}
 
 // Schema for the AI's search plan - not file selection!
 const searchPlanSchema = z.object({
@@ -107,11 +123,12 @@ export async function POST(request: NextRequest) {
     let aiModel;
     if (model.startsWith('anthropic/')) {
       aiModel = anthropic(model.replace('anthropic/', ''));
-    } else if (model.startsWith('openai/')) {
+    } else if (model.startsWith('openai/') || model.startsWith('llama/')) {
       if (model.includes('gpt-oss')) {
         aiModel = groq(model);
       } else {
-        aiModel = openai(model.replace('openai/', ''));
+        // Strip either openai/ or llama/ prefix and use OpenAI-compatible client
+        aiModel = openai(model.replace(/^openai\//, '').replace(/^llama\//, ''));
       }
     } else if (model.startsWith('google/')) {
       aiModel = googleGenerativeAI(model.replace('google/', ''));

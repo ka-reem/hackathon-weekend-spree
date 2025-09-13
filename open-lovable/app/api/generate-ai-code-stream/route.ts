@@ -39,9 +39,24 @@ const googleGenerativeAI = createGoogleGenerativeAI({
   baseURL: isUsingAIGateway ? aiGatewayBaseURL : undefined,
 });
 
+// Supported Llama model names
+const SUPPORTED_LLAMA_MODELS = new Set([
+  'Llama-4-Maverick-17B-128E-Instruct-FP8',
+  'Llama-4-Scout-17B-16E-Instruct-FP8',
+  'Llama-3.3-70B-Instruct',
+  'Llama-3.3-8B-Instruct',
+  'Cerebras-Llama-4-Maverick-17B-128E-Instruct',
+  'Cerebras-Llama-4-Scout-17B-16E-Instruct',
+  'Groq-Llama-4-Maverick-17B-128E-Instruct'
+]);
+
+function normalizeLlamaModel(model: string) {
+  return model.replace(/^llama\//, '').replace(/^(Cerebras-|Groq-)/i, '');
+}
+
 const openai = createOpenAI({
-  apiKey: process.env.AI_GATEWAY_API_KEY ?? process.env.OPENAI_API_KEY,
-  baseURL: isUsingAIGateway ? aiGatewayBaseURL : process.env.OPENAI_BASE_URL,
+  apiKey: process.env.AI_GATEWAY_API_KEY ?? process.env.OPENAI_API_KEY ?? process.env.LLAMA_API_KEY,
+  baseURL: isUsingAIGateway ? aiGatewayBaseURL : (process.env.OPENAI_BASE_URL ?? process.env.LLAMA_BASE_URL),
 });
 
 // Helper function to analyze user preferences from conversation history
@@ -1184,9 +1199,10 @@ CRITICAL: When files are provided in the context:
         const packagesToInstall: string[] = [];
         
         // Determine which provider to use based on model
-        const isAnthropic = model.startsWith('anthropic/');
-        const isGoogle = model.startsWith('google/');
-        const isOpenAI = model.startsWith('openai/');
+  const isAnthropic = model.startsWith('anthropic/');
+  const isGoogle = model.startsWith('google/');
+  // Treat llama/ as OpenAI-compatible (via compat endpoint)
+  const isOpenAI = model.startsWith('openai/') || model.startsWith('llama/');
         const isKimiGroq = model === 'moonshotai/kimi-k2-instruct-0905';
         const modelProvider = isAnthropic ? anthropic : 
                               (isOpenAI ? openai : 
@@ -1198,7 +1214,8 @@ CRITICAL: When files are provided in the context:
         if (isAnthropic) {
           actualModel = model.replace('anthropic/', '');
         } else if (isOpenAI) {
-          actualModel = model.replace('openai/', '');
+          // strip either openai/ or llama/ prefix
+          actualModel = model.replace(/^openai\//, '').replace(/^llama\//, '');
         } else if (isKimiGroq) {
           // Kimi on Groq - use full model string
           actualModel = 'moonshotai/kimi-k2-instruct-0905';
